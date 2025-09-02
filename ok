@@ -1,0 +1,238 @@
+-- GAGHAX0 HUB (Open Source) - fade out then execute
+
+-- URLs
+local MM2_URL = "https://raw.githubusercontent.com/qxzccoh77/mm2visual/refs/heads/main/visual"
+local GAG_URL = "https://raw.githubusercontent.com/qxzccoh77/gagvis/refs/heads/main/visual%20sigma"
+
+-- universal fetch
+local function http_fetch(url)
+    if syn and syn.request then
+        local r = syn.request({Url=url, Method="GET"})
+        if r and r.StatusCode==200 then return r.Body end
+        error("syn.request status "..tostring(r and r.StatusCode))
+    elseif http_request then
+        local r = http_request({Url=url, Method="GET"})
+        if r and (r.StatusCode==200 or r.StatusCode==0) then return r.Body end
+        error("http_request status "..tostring(r and r.StatusCode))
+    elseif request then
+        local r = request({Url=url, Method="GET"})
+        if r and r.StatusCode==200 then return r.Body end
+        error("request status "..tostring(r and r.StatusCode))
+    elseif http and http.request then
+        local r = http.request({Url=url, Method="GET"})
+        if r and r.StatusCode==200 then return r.Body end
+        error("http.request status "..tostring(r and r.StatusCode))
+    else
+        return game:HttpGet(url)
+    end
+end
+
+local function run_url(url)
+    local ok, src = pcall(http_fetch, url)
+    if not ok then return false, "Fetch: "..tostring(src) end
+    local fn, cerr = loadstring(src)
+    if not fn then return false, "Compile: "..tostring(cerr) end
+    local rok, rerr = pcall(fn)
+    if not rok then return false, "Runtime: "..tostring(rerr) end
+    return true
+end
+
+-- services
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local LP = Players.LocalPlayer
+
+-- cleanup prior copies
+pcall(function()
+    local root = (gethui and gethui()) or game:GetService("CoreGui")
+    for _,v in ipairs(root:GetChildren()) do
+        if v.Name=="GAGHAX0_HUB_UI" then v:Destroy() end
+    end
+end)
+
+-- gui root
+local gui = Instance.new("ScreenGui")
+gui.Name = "GAGHAX0_HUB_UI"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999999
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+local okParent = pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
+if not okParent then gui.Parent = LP:WaitForChild("PlayerGui") end
+if syn and syn.protect_gui then pcall(syn.protect_gui, gui) end
+
+local function uiCorner(x, r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r or 12); c.Parent=x end
+local function uiStroke(x,t,tt) local s=Instance.new("UIStroke"); s.Thickness=t or 1.5; s.Transparency=tt or 0.3; s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border; s.Parent=x end
+
+-- background
+local bg = Instance.new("Frame")
+bg.Size = UDim2.fromScale(1,1)
+bg.BackgroundColor3 = Color3.fromRGB(0,0,0)
+bg.ZIndex = 0
+bg.Parent = gui
+
+local grad = Instance.new("UIGradient")
+grad.Color = ColorSequence.new{
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(95,0,255)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0,125,255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(140,0,255))
+}
+grad.Rotation = 35
+grad.Offset = Vector2.new(-1,0)
+grad.Parent = bg
+TweenService:Create(grad, TweenInfo.new(10, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Offset=Vector2.new(1,0)}):Play()
+
+-- loading (4s)
+local loading = Instance.new("Frame")
+loading.BackgroundTransparency = 1
+loading.Size = UDim2.fromScale(1,1)
+loading.ZIndex = 10
+loading.Parent = gui
+
+local lTitle = Instance.new("TextLabel")
+lTitle.Text = "Loading GAGHAX0 HUB..."
+lTitle.Font = Enum.Font.GothamBold
+lTitle.TextScaled = true
+lTitle.TextColor3 = Color3.fromRGB(255,255,255)
+lTitle.BackgroundTransparency = 1
+lTitle.Size = UDim2.new(0.8,0,0.12,0)
+lTitle.AnchorPoint = Vector2.new(0.5,0.5)
+lTitle.Position = UDim2.new(0.5,0,0.35,0)
+lTitle.ZIndex = 11
+lTitle.Parent = loading
+
+local barBack = Instance.new("Frame")
+barBack.Size = UDim2.new(0.6,0,0.06,0)
+barBack.AnchorPoint = Vector2.new(0.5,0.5)
+barBack.Position = UDim2.new(0.5,0,0.55,0)
+barBack.BackgroundColor3 = Color3.fromRGB(30,30,35)
+barBack.ZIndex = 11
+uiCorner(barBack,12) uiStroke(barBack,1.5,0.35)
+barBack.Parent = loading
+
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.new(0,0,1,0)
+barFill.BackgroundColor3 = Color3.fromRGB(0,225,255)
+barFill.ZIndex = 12
+uiCorner(barFill,12)
+barFill.Parent = barBack
+
+local percent = Instance.new("TextLabel")
+percent.Text = "0%"
+percent.Font = Enum.Font.Gotham
+percent.TextScaled = true
+percent.TextColor3 = Color3.fromRGB(235,235,245)
+percent.BackgroundTransparency = 1
+percent.Size = UDim2.new(0.2,0,0.05,0)
+percent.AnchorPoint = Vector2.new(0.5,0)
+percent.Position = UDim2.new(0.5,0,0.62,0)
+percent.ZIndex = 11
+percent.Parent = loading
+
+local loadTime = 4
+local t0 = os.clock()
+TweenService:Create(barFill, TweenInfo.new(loadTime, Enum.EasingStyle.Linear), {Size = UDim2.new(1,0,1,0)}):Play()
+local rsConn
+rsConn = RunService.RenderStepped:Connect(function()
+    local e = math.clamp(os.clock()-t0,0,loadTime)
+    percent.Text = tostring(math.floor((e/loadTime)*100+0.5)).."%"
+    if e>=loadTime then rsConn:Disconnect() end
+end)
+
+-- hub
+local hub = Instance.new("Frame")
+hub.BackgroundTransparency = 1
+hub.Visible = false
+hub.Size = UDim2.fromScale(1,1)
+hub.ZIndex = 20
+hub.Parent = gui
+
+local hubTitle = Instance.new("TextLabel")
+hubTitle.Text = "GAGHAX0 HUB"
+hubTitle.Font = Enum.Font.GothamBlack
+hubTitle.TextScaled = true
+hubTitle.TextColor3 = Color3.fromRGB(255,255,255)
+hubTitle.BackgroundTransparency = 1
+hubTitle.Size = UDim2.new(0.9,0,0.12,0)
+hubTitle.AnchorPoint = Vector2.new(0.5,0)
+hubTitle.Position = UDim2.new(0.5,0,0.18,0)
+hubTitle.ZIndex = 21
+hubTitle.Parent = hub
+
+local hubSub = Instance.new("TextLabel")
+hubSub.Text = "Choose Your Game!"
+hubSub.Font = Enum.Font.Gotham
+hubSub.TextScaled = true
+hubSub.TextColor3 = Color3.fromRGB(220,220,230)
+hubSub.BackgroundTransparency = 1
+hubSub.Size = UDim2.new(0.9,0,0.06,0)
+hubSub.AnchorPoint = Vector2.new(0.5,0)
+hubSub.Position = UDim2.new(0.5,0,0.28,0)
+hubSub.ZIndex = 21
+hubSub.Parent = hub
+
+local function makeButton(text, yPos)
+    local b = Instance.new("TextButton")
+    b.Text = text
+    b.Font = Enum.Font.GothamBold
+    b.TextScaled = true
+    b.TextColor3 = Color3.fromRGB(255,255,255)
+    b.Size = UDim2.new(0.42,0,0.08,0)
+    b.AnchorPoint = Vector2.new(0.5,0)
+    b.Position = UDim2.new(0.5,0,yPos,0)
+    b.BackgroundColor3 = Color3.fromRGB(35,35,45)
+    b.AutoButtonColor = true
+    b.ZIndex = 22
+    uiCorner(b,14) uiStroke(b,1.5,0.35)
+    b.MouseEnter:Connect(function()
+        TweenService:Create(b, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(55,55,75)}):Play()
+    end)
+    b.MouseLeave:Connect(function()
+        TweenService:Create(b, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(35,35,45)}):Play()
+    end)
+    return b
+end
+
+local btnMM2 = makeButton("MM2", 0.44); btnMM2.Parent = hub
+local btnGAG = makeButton("Grow A Garden", 0.56); btnGAG.Parent = hub
+
+-- fade overlay (for transitions & on click)
+local blackout = Instance.new("Frame")
+blackout.BackgroundColor3 = Color3.fromRGB(0,0,0)
+blackout.BackgroundTransparency = 1
+blackout.Size = UDim2.fromScale(1,1)
+blackout.ZIndex = 1000
+blackout.Parent = gui
+
+local function fadeToBlackAndExecute(url)
+    -- fade to black quickly
+    TweenService:Create(blackout, TweenInfo.new(0.35, Enum.EasingStyle.Quad), {BackgroundTransparency = 0}):Play()
+    task.wait(0.36)
+    -- destroy UI so the chosen script takes over cleanly
+    pcall(function() gui:Destroy() end)
+    -- run chosen script
+    local ok, err = run_url(url)
+    if not ok then
+        warn("[GAGHAX0] Execute failed: "..tostring(err))
+    end
+end
+
+-- show hub after loading
+task.delay(loadTime, function()
+    loading.Visible = false
+    hub.Visible = true
+end)
+
+-- button actions: fade -> destroy -> execute
+btnMM2.Activated:Connect(function() fadeToBlackAndExecute(MM2_URL) end)
+btnGAG.Activated:Connect(function() fadeToBlackAndExecute(GAG_URL) end)
+
+-- safety hotkey before choosing: RightCtrl+Q to close UI
+UIS.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if UIS:IsKeyDown(Enum.KeyCode.RightControl) and input.KeyCode == Enum.KeyCode.Q then
+        gui:Destroy()
+    end
+end)
